@@ -49,7 +49,7 @@ Task → Generate → Validate → Execute in isolation → Collect evidence →
 Core guarantees of the design:
 
 - **Evidence decides.** A task succeeds only when syntax and static checks pass and at least one acceptance test passes with
-  none failing. A model claiming success is ignored.
+  none failing. A model claiming success is ignored, and the solution never runs in the process that judges it.
 - **Bounded by construction.** Every task ends in a recorded terminal state with a reason, limited by attempts, cost,
   deadline and stagnation detection.
 - **Fail closed.** If the sandbox is unavailable, the task ends `SANDBOX_ERROR`. Generated code never runs on the host
@@ -58,19 +58,23 @@ Core guarantees of the design:
 
 ## Verification status
 
-Status as measured in the authoring environment (Linux, Python 3.12, no Docker daemon). Items marked "not verified"
+Status as measured on Windows 11 with Docker Desktop (Linux containers) and Python 3.14. Items marked "not verified"
 need to be confirmed on your machine; the last column says how.
 
 | Area | Status | Verify it yourself |
 |---|---|---|
-| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **77 tests pass**, 6 skipped (Docker). `ruff` and `mypy` clean | `pytest -q` |
+| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **79 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
 | Streamlit UI (9 pages) | Implemented. Smoke-tested with Streamlit `AppTest` against a live in-process API | `pytest tests/e2e -q` |
 | Fail-closed behavior | Verified by booting the real server without Docker: tasks end `SANDBOX_ERROR`, metrics emitted | `safeloop doctor` |
-| **Docker sandbox isolation** | Written, **not verified** against a live daemon. 6 real-isolation tests exist | `./scripts/setup_and_run.sh docker` |
+| **Docker sandbox and judge** | Verified on Docker Desktop: **21 tests pass** in real containers (isolation, 10 cheating solutions refused, honest solutions accepted) | `./scripts/setup_and_run.sh docker` |
 | Compose stack, Prometheus, Grafana, Loki, Promtail | Configs written; syntax and metric references tested. **Not started, alerts never fired** | `./scripts/setup_and_run.sh up` |
 | Rate limiting, retention purge, OpenTelemetry tracing | Implemented and tested (tracing against an in-memory exporter only) | `pytest -q` |
-| Ollama and LiteLLM providers | Tested against mocked HTTP only. **No live model call yet** | `./scripts/smoke_stack.sh` |
+| Ollama and LiteLLM providers | Ollama used with a real local model (`qwen2.5:3b`). LiteLLM tested against mocked HTTP only | `./scripts/smoke_stack.sh` |
 | Benchmark | Harness tested with scripted doubles. **Model results: not yet measured** | `safeloop benchmark` |
+
+Known limits of the judge: the tests may call the solution with plain data, functions and iterators, not with other
+objects of their own; an object of the solution is always different from plain data; patching a module such as `time` in
+the tests does not patch it for the solution.
 
 Workflow tests use `ScriptedSandbox`, a test double that does not execute code. They validate orchestration logic,
 not isolation.
@@ -116,7 +120,7 @@ stateDiagram-v2
   validate --> execute
   execute --> evaluate
   evaluate --> generate: repairable failure and budget left
-  evaluate --> finalize: success / policy block / infra / limits / stagnation
+  evaluate --> finalize: success / infra / limits / stagnation
   finalize --> [*]
 ```
 
@@ -168,7 +172,7 @@ Or step by step:
 
 ```bash
 ./scripts/setup_and_run.sh test      # venv, ruff, mypy, tests (no Docker needed)
-./scripts/setup_and_run.sh docker    # build sandbox image, run the 6 real isolation tests
+./scripts/setup_and_run.sh docker    # build sandbox image, run the 21 real container tests
 ./scripts/setup_and_run.sh up        # create .env with random secrets, start the Compose stack
 ./scripts/smoke_stack.sh             # submit a real task through the API and print the report
 ```
@@ -194,7 +198,7 @@ safeloop serve                                              # API on 127.0.0.1:8
 SAFELOOP_API_TOKEN=dev streamlit run src/safeloop/ui/app.py
 ```
 
-A built sandbox image is still required: `docker build -f Dockerfile.sandbox -t safeloop-sandbox:1 .`
+A built sandbox image is still required: `docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .`
 
 ## Using Ollama
 
@@ -278,7 +282,7 @@ Set values in `.env` (copy from `.env.example`; never commit it).
 | `SAFELOOP_DEFAULT_PROVIDER` | `ollama` | Provider used when a task states no preference |
 | `SAFELOOP_OLLAMA_URL` / `SAFELOOP_OLLAMA_MODEL` | `http://localhost:11434` / `qwen2.5-coder:7b` | Ollama endpoint and model |
 | `SAFELOOP_LITELLM_MODEL` | unset | Enables the LiteLLM provider (needs `.[llm]` and the provider's API key) |
-| `SAFELOOP_SANDBOX_IMAGE` | `safeloop-sandbox:1` | Sandbox image |
+| `SAFELOOP_SANDBOX_IMAGE` | `safeloop-sandbox:2` | Sandbox image |
 | `SAFELOOP_MAX_CONCURRENT_TASKS` | `4` | Worker pool size |
 | `SAFELOOP_RATE_LIMIT_PER_MIN` | `60` | Per-client limit; `0` disables |
 | `SAFELOOP_RETENTION_DAYS` | `30` | Purge tasks older than N days; `0` disables |
@@ -293,7 +297,7 @@ Set values in `.env` (copy from `.env.example`; never commit it).
 pytest -q                                  # unit, integration, security, e2e, benchmark harness
 pytest --cov=safeloop --cov-report=term    # coverage
 pytest -m docker -v                        # REAL isolation tests (need Docker and the sandbox image)
-ruff check src tests scripts && mypy src   # lint and types
+ruff check src tests scripts sandbox_image && mypy src   # lint and types
 ```
 
 | Suite | What it covers |
@@ -365,7 +369,7 @@ Full threat model and control matrix: [`SECURITY.md`](SECURITY.md).
 
 | Symptom | Likely cause and fix |
 |---|---|
-| Health returns 503, tasks end `SANDBOX_ERROR` | Docker daemon unreachable or image missing: `docker info`, then `docker build -f Dockerfile.sandbox -t safeloop-sandbox:1 .`. Deliberate: Safe-Loop never runs code locally |
+| Health returns 503, tasks end `SANDBOX_ERROR` | Docker daemon unreachable or image missing: `docker info`, then `docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .`. Deliberate: Safe-Loop never runs code locally |
 | API container cannot use Docker | Set `DOCKER_GID` in `.env` to your docker group id (`getent group docker`) |
 | Provider errors or timeouts | Check `ollama list` and `SAFELOOP_OLLAMA_URL`; from a container use `host.docker.internal` (see [Using Ollama](#using-ollama)) |
 | `401 Unauthorized` | Send `Authorization: Bearer $SAFELOOP_API_TOKEN` |
@@ -391,7 +395,7 @@ safeloop/
 │   ├── ui/             Streamlit app (9 pages)
 │   ├── observability/  metrics, logging, tracing
 │   └── benchmarks/     dataset, baselines, runner, metrics
-├── sandbox_image/      in-container test runner
+├── sandbox_image/      in-container judge, candidate process and the channel between them
 ├── monitoring/         Prometheus, Grafana, Loki, Promtail configs
 ├── scripts/            setup_and_run.sh, smoke_stack.sh, gen_dashboards.py
 ├── tests/              unit, integration, security, e2e, benchmarks

@@ -1,7 +1,6 @@
 """Docker-backed sandbox.
 
-STATUS: written against the docker SDK API but NOT verified against a live daemon in the
-authoring environment (no Docker available). Run `pytest -m docker` on a Docker host.
+Verified against a live daemon by `pytest -m docker`.
 
 Hardening: non-root user, no network, all capabilities dropped, no-new-privileges, read-only
 root FS, bounded tmpfs, CPU/memory/PID limits, wall-clock timeout, bounded output, no host
@@ -77,8 +76,8 @@ class DockerSandbox:
                 privileged=False,
                 environment={},  # never forward application secrets
                 labels={"safeloop": "1", "safeloop.task": task_id},
+                # without detach, the SDK sets StdinOnce: closing our end ends the runner's input
                 stdin_open=True,
-                detach=True,
             )
         except Exception as exc:
             raise SandboxUnavailable(f"cannot create hardened container: {type(exc).__name__}") from exc

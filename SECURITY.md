@@ -11,8 +11,9 @@ Trust: LLM output, test output, and logs are **untrusted**. The API, policies, a
 | Generated code never executes in-process | yes | yes (architecture; workflow uses interface) | no |
 | Fail closed when sandbox unavailable (no local fallback) | yes | yes + real server boot (no Docker) | yes (boot) |
 | Network enablement rejected by policy | yes | yes | no |
-| Container: non-root, no network, cap_drop ALL, no-new-privileges, read-only rootfs, tmpfs, CPU/mem/PID limits, no host mounts, empty env | yes (requested flags) | flags verified via recording client | **real tests written, never run** (`pytest -m docker`) |
-| Wall-clock timeout + bounded output + cleanup | yes | scripted | real tests written, never run |
+| Container: non-root, no network, cap_drop ALL, no-new-privileges, read-only rootfs, tmpfs, CPU/mem/PID limits, no host mounts, empty env | yes (requested flags) | flags verified via recording client | network, read-only root, user, memory, environment (`pytest -m docker`) |
+| Wall-clock timeout + bounded output + cleanup | yes | scripted | yes (`pytest -m docker`) |
+| Solution and tests in separate processes; the solution cannot reach the tests, the report or the judge's memory | yes | no | yes: 10 cheating solutions (`tests/security/test_judge.py`) |
 | File-name allow-list, size limits | yes | yes | no |
 | AST/static checks (limited filter, **not** a boundary) | yes | yes | n/a |
 | Untrusted-data fencing + diagnostics sanitizer (secret/path redaction) | yes | yes | n/a |

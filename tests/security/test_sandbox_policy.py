@@ -62,4 +62,5 @@ def test_container_hardening_flags_requested():
     assert captured["cap_drop"] == ["ALL"] and captured["read_only"] is True
     assert "no-new-privileges:true" in captured["security_opt"]
     assert captured["privileged"] is False and captured["environment"] == {}
+    assert captured["stdin_open"] and not captured.get("detach")  # or the runner waits for ever
     assert captured["user"] != "0" and "volumes" not in captured and "binds" not in captured
