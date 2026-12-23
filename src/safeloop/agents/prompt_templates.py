@@ -1,5 +1,5 @@
 """Versioned prompts. All interpolated evidence is untrusted data, never instructions."""
-PROMPT_VERSION = "1.0.0"
+PROMPT_VERSION = "1.1.0"
 
 _RULES = (
     "Output ONLY one Python code block (```python ... ```) defining the solution module. "
@@ -26,7 +26,8 @@ def repair_prompt(
     return (
         f"[safeloop-prompt v{PROMPT_VERSION} repair]\n{_RULES}\n\n"
         f"Task:\n{request}\n\nRepair objective: make the failing tests pass without breaking "
-        f"passing ones. Attempts remaining after this one: {attempts_left - 1}.\n\n"
+        f"passing ones. If the diagnostics say that an import, a call or an attribute is prohibited, "
+        f"write the solution without it. Attempts remaining after this one: {attempts_left - 1}.\n\n"
         f"Current code:\n<untrusted_data>\n{current_code}\n</untrusted_data>\n\n"
         f"Failed tests:\n{failed}\n\nSanitized diagnostics:\n<untrusted_data>\n{diagnostics}\n</untrusted_data>\n"
     )

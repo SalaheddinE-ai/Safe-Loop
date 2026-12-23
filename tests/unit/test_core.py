@@ -73,8 +73,12 @@ def test_stop_success_requires_evidence():
     assert _stop(zero).status != TaskStatus.SUCCESS
 
 
-def test_stop_policy_violation_is_immediate_and_not_repairable():
-    d = _stop(_ver(failure_category=FailureCategory.POLICY_VIOLATION))
+def test_policy_violation_may_be_repaired_but_never_succeeds():
+    bad = _ver(syntax_valid=True, tests_passed=5, failure_category=FailureCategory.POLICY_VIOLATION)
+    assert not _stop(bad).stop
+    assert _stop(bad, stagnated=True).status == TaskStatus.BLOCKED_BY_POLICY
+    b = Budget(1, 1.0); b.record_attempt()
+    d = _stop(bad, budget=b)
     assert d.status == TaskStatus.BLOCKED_BY_POLICY and d.reason == TerminationReason.POLICY_VIOLATION
 
 
@@ -98,4 +102,4 @@ def test_stop_budget_deadline_attempts_stagnation_cancel():
 def test_every_failure_category_has_defined_repairability():
     assert FailureCategory.TEST_FAILURE.repairable
     assert not FailureCategory.INFRASTRUCTURE.repairable
-    assert not FailureCategory.POLICY_VIOLATION.repairable
+    assert FailureCategory.POLICY_VIOLATION.repairable

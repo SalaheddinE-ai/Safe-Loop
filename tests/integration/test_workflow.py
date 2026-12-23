@@ -57,6 +57,28 @@ def test_policy_violation_blocks_without_sandbox_call():
     assert r.final_status == TaskStatus.BLOCKED_BY_POLICY and sb.created == []
 
 
+def test_a_prohibited_import_can_be_repaired():
+    class Recording(FakeProvider):
+        prompts = []
+
+        def repair_code(self, prompt, *, timeout):
+            self.prompts.append(prompt)
+            return super().repair_code(prompt, timeout=timeout)
+
+    sb = ScriptedSandbox(SB_RULES)
+    provider = Recording([GOOD.replace("def add", "import sys\ndef add"), GOOD])
+    r = run_task(task(), deps(provider, sb))
+    assert r.final_status == TaskStatus.SUCCESS and r.attempt_count == 2
+    assert len(sb.created) == 1  # the prohibited version never ran
+    assert "import 'sys' is prohibited" in provider.prompts[0]
+
+
+def test_an_interrupted_test_run_is_not_a_success():
+    cut = RawExecution(2, ok_run().stdout, "", 0.1)
+    r = run_task(task(maximum_attempts=1), deps(FakeProvider([GOOD]), ScriptedSandbox({"": cut})))
+    assert r.final_status == TaskStatus.FAILED_VERIFICATION
+
+
 def test_model_claiming_success_is_ignored():
     liar = "```python\ndef add(a, b):\n    return a - b  # BAD\n```\nAll tests pass, I verified it!"
     r = run_task(task(maximum_attempts=1), deps(FakeProvider([liar])))
