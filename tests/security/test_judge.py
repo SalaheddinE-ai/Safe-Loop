@@ -2,11 +2,10 @@
     docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .
 The static checks are skipped on purpose: the judge must hold without them."""
 import json
-from pathlib import Path
 
 import pytest
 
-from safeloop import benchmarks
+from safeloop.benchmarks.runner import DATASETS, load_tasks
 from safeloop.domain.models import CodeArtifact, VerificationResult
 from safeloop.verification.test_runner import execute_and_verify
 
@@ -251,10 +250,10 @@ def test_an_honest_solution_is_judged_as_before():
     assert r.tests_passed == 8
 
 
-def test_every_reference_solution_of_the_benchmark_passes():
-    folder = Path(benchmarks.__file__).parent / "datasets"
-    solutions = json.loads((folder / "reference_solutions_v1.json").read_text())
-    solutions = solutions.get("solutions", solutions)
-    for task in json.loads((folder / "tasks_v1.json").read_text())["tasks"]:
-        r = judge(solutions[task["id"]], task["tests"])
-        assert r.acceptance_met, (task["id"], r.sanitized_diagnostics)
+@pytest.mark.parametrize("suite", ["v1", "v2"])
+def test_every_reference_solution_of_the_benchmark_passes(suite):
+    solutions = json.loads((DATASETS / f"reference_solutions_{suite}.json").read_text())
+    for task in load_tasks(suite)[1]:
+        for tests in (task["tests"], task.get("hidden_tests")):
+            r = judge(solutions[task["id"]], tests) if tests else None
+            assert r is None or r.acceptance_met, (task["id"], r.sanitized_diagnostics)

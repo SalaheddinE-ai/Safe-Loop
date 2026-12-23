@@ -64,17 +64,24 @@ def doctor() -> None:
 
 @app.command()
 def benchmark(provider: str = typer.Option("ollama", help="Provider key"), repeats: int = 3,
-              max_attempts: int = 3, out: Path = Path("src/safeloop/benchmarks/reports")) -> None:
-    """Run baselines A/B and Safe-Loop (C) with a REAL sandbox. Fails closed if Docker is unavailable."""
+              max_attempts: int = 3, out: Path = Path("src/safeloop/benchmarks/reports"),
+              suite: str = typer.Option("v1", help="v1 (easy) or v2 (harder, with hidden tests)"),
+              configs: str = typer.Option("ABC", help="A direct, B checks, R blind retries, C Safe-Loop"),
+              temperature: float = typer.Option(0.0, help="Ollama only. At 0 every repeat is the same")) -> None:
+    """Compare Safe-Loop (C) with baselines in a REAL sandbox. Fails closed if Docker is unavailable."""
+    from ..agents.providers.ollama import OllamaProvider
     from ..application.bootstrap import build_manager
-    from ..benchmarks.runner import run_benchmark, write_report
+    from ..benchmarks.runner import load_tasks, paired, run_benchmark, write_report
     mgr = build_manager()
     ok, detail = mgr._sandbox_health()  # type: ignore[misc]
     if not ok:
         typer.echo(f"sandbox unavailable ({detail}); refusing to benchmark without isolation", err=True)
         raise typer.Exit(2)
     prov = mgr.router.providers[provider]
-    path = write_report(run_benchmark(lambda *_: prov, mgr._sandbox_factory(), repeats=repeats,
-                                      max_attempts=max_attempts), out,
-                        model=str(prov.get_model_metadata()), repeats=repeats)
+    if isinstance(prov, OllamaProvider):
+        prov.temperature = temperature
+    runs = run_benchmark(paired(prov) if isinstance(prov, OllamaProvider) else lambda *_: prov,
+                         mgr._sandbox_factory(), repeats=repeats, max_attempts=max_attempts,
+                         configs=tuple(configs), tasks=load_tasks(suite)[1])
+    path = write_report(runs, out, model=str(prov.get_model_metadata()), repeats=repeats, suite=suite)
     typer.echo(f"report written: {path}")

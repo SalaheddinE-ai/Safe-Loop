@@ -14,17 +14,22 @@ class OllamaProvider:
     name = "ollama"
 
     def __init__(self, model: str = "qwen2.5-coder:7b", base_url: str = "http://localhost:11434",
-                 client: httpx.Client | None = None, max_output_tokens: int = 2048):
+                 client: httpx.Client | None = None, max_output_tokens: int = 2048,
+                 temperature: float = 0.0):
         self.model, self.base_url = model, base_url.rstrip("/")
         self._client = client or httpx.Client()
         self.max_output_tokens = max_output_tokens
+        self.temperature = temperature
+        self.seed: int | None = None  # set it to make a run with a temperature reproducible
 
     def _call(self, prompt: str, timeout: float) -> ProviderResponse:
+        options: dict[str, float] = {"temperature": self.temperature, "num_predict": self.max_output_tokens}
+        if self.seed is not None:
+            options["seed"] = self.seed
         try:
             r = self._client.post(
                 f"{self.base_url}/api/generate", timeout=timeout,
-                json={"model": self.model, "prompt": prompt, "stream": False,
-                      "options": {"temperature": 0, "num_predict": self.max_output_tokens}})
+                json={"model": self.model, "prompt": prompt, "stream": False, "options": options})
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             raise ProviderError(f"ollama unreachable: {type(exc).__name__}", transient=True) from exc
         if r.status_code >= 500 or r.status_code == 429:

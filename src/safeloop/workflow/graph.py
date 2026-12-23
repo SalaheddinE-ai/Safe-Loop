@@ -43,6 +43,7 @@ class Deps:
     sandbox: Sandbox
     settings: Settings = field(default_factory=Settings)
     static_policy: StaticPolicy = field(default_factory=StaticPolicy)
+    feedback: bool = True  # False: ask again from scratch, only used to measure what feedback brings
     is_cancelled: Callable[[], bool] = lambda: False
     on_attempt: Callable[[TaskSpec, AttemptRecord, CodeArtifact | None, VerificationResult | None], None] = (
         lambda *a: None
@@ -83,7 +84,7 @@ def build_graph(deps: Deps):
         t, budget, deadline = state["task"], state["budget"], state["deadline"]
         prev = state.get("artifact")
         ver = state.get("verification")
-        if prev is None:
+        if prev is None or not deps.feedback:
             kind = "generate"
             prompt = pt.generation_prompt(t.user_request, t.requirements, t.constraints, t.test_strategy)
         else:
@@ -149,7 +150,7 @@ def build_graph(deps: Deps):
         art = state.get("artifact")
         arts = state["artifacts"]
         stagnated = False
-        if art is not None and len(arts) > 1 and ver is not None and ver.artifact_id == art.artifact_id:
+        if deps.feedback and art is not None and len(arts) > 1 and ver is not None and ver.artifact_id == art.artifact_id:
             earlier = arts[:-1]
             stagnated = any(a.content_hash == art.content_hash for a in earlier) or (
                 structural_fingerprint(art.source_code) is not None
