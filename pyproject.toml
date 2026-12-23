@@ -52,4 +52,6 @@ ignore = ["B008"]  # FastAPI Depends / Typer Option idiom
 "src/safeloop/sandbox/docker_runner.py" = ["BLE001", "S110"]
 "src/safeloop/application/task_manager.py" = ["BLE001"]  # a crashed worker must still record a terminal state
 "src/safeloop/persistence/repositories.py" = ["BLE001"]   # ping() reports any failure as unhealthy
+# Runs inside the container: executing the candidate and reporting whatever it raises is the job.
+"sandbox_image/**" = ["BLE001", "S102", "SIM115"]
 "tests/**" = ["BLE001", "RUF012", "PLW1510"]

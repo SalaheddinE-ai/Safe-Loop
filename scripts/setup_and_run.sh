@@ -17,7 +17,7 @@ do_test() {
   pip install -q --upgrade pip
   pip install -q -e ".[dev,docker,ui,otel]"
   say "Lint, types, tests"
-  ruff check src tests scripts
+  ruff check src tests scripts sandbox_image
   mypy src
   pytest -q
 }
@@ -28,7 +28,7 @@ do_docker() {
   # shellcheck disable=SC1091
   source .venv/bin/activate
   say "Build sandbox image"
-  docker build -f Dockerfile.sandbox -t safeloop-sandbox:1 .
+  docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .
   say "REAL isolation tests (network, read-only FS, timeout, memory, secrets, cleanup)"
   pytest -m docker -v
 }

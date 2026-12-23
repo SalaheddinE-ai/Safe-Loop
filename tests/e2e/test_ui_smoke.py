@@ -1,12 +1,10 @@
 """UI smoke tests via Streamlit AppTest against a LIVE in-process API (uvicorn thread)."""
+import os
 import threading
 import time
-import os
 from pathlib import Path
 
 import pytest
-import pandas
-import plotly.express
 import uvicorn
 from streamlit.testing.v1 import AppTest
 
