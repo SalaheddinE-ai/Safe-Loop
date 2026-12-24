@@ -70,7 +70,7 @@ need to be confirmed on your machine; the last column says how.
 | Compose stack, Prometheus, Grafana, Loki, Promtail | Configs written; syntax and metric references tested. **Not started, alerts never fired** | `./scripts/setup_and_run.sh up` |
 | Rate limiting, retention purge, OpenTelemetry tracing | Implemented and tested (tracing against an in-memory exporter only) | `pytest -q` |
 | Ollama and LiteLLM providers | Ollama used with a real local model (`qwen2.5:3b`). LiteLLM tested against mocked HTTP only | `./scripts/smoke_stack.sh` |
-| Benchmark | Measured with one small local model. **No gain shown**: 1 correct answer in 30 with Safe-Loop, 0 in 30 without | [`docs/results/2026-12-24-qwen2.5-3b`](docs/results/2026-12-24-qwen2.5-3b.md) |
+| Benchmark | Measured with two small local models. **No gain shown**: with `qwen2.5-coder:7b`, 6 correct answers in 36 with Safe-Loop, 6 with one direct answer, 9 with blind retries | [`docs/results/`](docs/results/) |
 
 Known limits of the judge: the tests may call the solution with plain data, functions and iterators, not with other
 objects of their own; an object of the solution is always different from plain data; patching a module such as `time` in
@@ -349,9 +349,15 @@ Reports are written to `src/safeloop/benchmarks/reports/`. Metrics: pass@1, fina
 attempts, cost, latency (median and p95), and separate provider, sandbox and budget failure rates, each with its
 denominator. A small benchmark does not establish general performance.
 
-**Result so far:** with `qwen2.5:3b` on suite v2, Safe-Loop gave 1 correct answer in 30, blind retries 0 and direct
-generation 0. This does not show a gain: the tasks are too hard for that model. Details and limits:
-[`docs/results/2026-12-24-qwen2.5-3b.md`](docs/results/2026-12-24-qwen2.5-3b.md).
+**Results so far: no gain shown.** On suite v2, correct on the hidden tests:
+
+| Model | Direct answer | Blind retries | Safe-Loop |
+|---|---|---|---|
+| [`qwen2.5-coder:7b`](docs/results/2026-12-24-qwen2.5-coder-7b.md) | 6 / 36 | 9 / 36 | 6 / 36 |
+| [`qwen2.5:3b`](docs/results/2026-12-24-qwen2.5-3b.md) | 0 / 30 | 0 / 30 | 1 / 30 |
+
+When shown its failed code, the 7B model returned it unchanged in 21 of 33 repairs.
+
 Method: [`docs/benchmark-methodology.md`](docs/benchmark-methodology.md).
 
 ## Security
@@ -418,7 +424,7 @@ default order; single agent by design (no multi-agent design without measured be
 
 Planned:
 
-1. Verify the Compose stack on a real host, and repeat the benchmark with a stronger model.
+1. Verify the Compose stack on a real host, and make repairs useful: small models copy the code they are shown.
 2. Alembic migrations and PostgreSQL support.
 3. Per-user authorization, TLS via reverse proxy, distributed rate limiting.
 4. Stronger isolation backends (gVisor, Kata or Firecracker) behind the existing `Sandbox` interface.
