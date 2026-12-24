@@ -66,6 +66,11 @@ class Repository:
             r = s.get(TaskRow, task_id)
             return self._task_dict(r) if r else None
 
+    def get_spec(self, task_id: str) -> TaskSpec | None:
+        with self._sf() as s:
+            r = s.get(TaskRow, task_id)
+            return TaskSpec.model_validate_json(r.spec_json) if r else None
+
     def list_tasks(self, *, limit: int = 20, offset: int = 0, status: str | None = None,
                    model: str | None = None, reason: str | None = None,
                    since: str | None = None) -> tuple[list[dict], int]:
@@ -85,7 +90,8 @@ class Repository:
 
     @staticmethod
     def _task_dict(r: TaskRow) -> dict:
-        return {"task_id": r.task_id, "status": r.status, "created_at": r.created_at,
+        title = json.loads(r.spec_json)["user_request"].strip().split("\n")[0][:120]
+        return {"task_id": r.task_id, "title": title, "status": r.status, "created_at": r.created_at,
                 "finished_at": r.finished_at, "model": r.model,
                 "termination_reason": r.termination_reason or None,
                 "total_cost_usd": r.total_cost_usd, "duration": r.duration}
@@ -183,7 +189,7 @@ class Repository:
             return len(ids)
 
 
-for _name in ("create_task", "set_status", "save_report", "get_task", "list_tasks", "get_report",
+for _name in ("create_task", "set_status", "save_report", "get_task", "get_spec", "list_tasks", "get_report",
               "save_attempt", "list_attempts", "save_usage", "add_event", "events_after", "stats",
               "ping", "purge_older_than"):
     setattr(Repository, _name, _locked(getattr(Repository, _name)))

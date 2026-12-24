@@ -15,9 +15,9 @@ do_test() {
   # shellcheck disable=SC1091
   source .venv/bin/activate
   pip install -q --upgrade pip
-  pip install -q -e ".[dev,docker,ui,otel]"
+  pip install -q -e ".[dev,docker,otel]"
   say "Lint, types, tests"
-  ruff check src tests scripts
+  ruff check src tests scripts sandbox_image
   mypy src
   pytest -q
 }
@@ -28,7 +28,7 @@ do_docker() {
   # shellcheck disable=SC1091
   source .venv/bin/activate
   say "Build sandbox image"
-  docker build -f Dockerfile.sandbox -t safeloop-sandbox:1 .
+  docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .
   say "REAL isolation tests (network, read-only FS, timeout, memory, secrets, cleanup)"
   pytest -m docker -v
 }
@@ -57,7 +57,7 @@ do_up() {
   cat <<MSG
 
 Stack is up (all ports bound to 127.0.0.1):
-  UI          http://127.0.0.1:8501
+  UI          http://127.0.0.1:8000
   API docs    http://127.0.0.1:8000/docs
   Prometheus  http://127.0.0.1:9090
   Grafana     http://127.0.0.1:3000   (user: admin, password in .env)

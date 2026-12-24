@@ -1,6 +1,6 @@
 """REAL isolation tests. They need a Docker daemon and the image:
-    docker build -f Dockerfile.sandbox -t safeloop-sandbox:1 .
-They are SKIPPED otherwise. They were NOT run in the authoring environment (no Docker)."""
+    docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .
+They are SKIPPED otherwise."""
 import pytest
 
 from safeloop.core.config import SandboxLimits

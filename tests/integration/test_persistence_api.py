@@ -138,3 +138,20 @@ def test_unauthorized_when_auth_enabled(manager):
     assert c.get("/api/v1/health").status_code == 200
     body = c.get("/api/v1/tasks").json()
     assert json.dumps(body)  # structured error body
+
+
+def test_task_detail_gives_back_what_was_asked(client, manager):
+    body = {"user_request": "\nImplement add(a, b)\nand nothing else", "test_strategy": "def test_a(): ...", "maximum_attempts": 2,
+            "dev_scripted_responses": ["```python\nx = 1  # GOOD\n```"]}
+    task_id = client.post("/api/v1/tasks", json=body).json()["task_id"]; manager.wait(task_id)
+    task = client.get(f"/api/v1/tasks/{task_id}").json()
+    assert task["title"] == "Implement add(a, b)" and task["spec"]["test_strategy"] == "def test_a(): ..."
+    assert task["spec"]["maximum_attempts"] == 2
+
+
+def test_page_is_served_with_a_strict_policy_and_nothing_else_is(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "script-src 'self'" in r.headers["content-security-policy"]
+    assert "unsafe" not in r.headers["content-security-policy"]
+    assert client.get("/ui/app.js").headers["content-type"].startswith("text/javascript")
+    assert client.get("/ui/__init__.py").status_code == client.get("/ui/..%2Fapp.py").status_code == 404

@@ -51,10 +51,50 @@ def test_identical_repeat_detected_as_stagnation():
     assert r.termination_reason == TerminationReason.STAGNATION and r.attempt_count == 2
 
 
+def test_changing_only_a_constant_is_not_stagnation():
+    tries = [BAD, BAD.replace("a - b", "a - b - 1"), BAD.replace("a - b", "a - b - 2"), GOOD]
+    r = run_task(task(maximum_attempts=4), deps(FakeProvider(tries)))
+    assert r.final_status == TaskStatus.SUCCESS and r.attempt_count == 4
+
+
+def test_going_back_to_an_earlier_version_is_stagnation():
+    tries = [BAD, BAD.replace("a - b", "a - b - 1"), BAD.replace("return", "return  ")]
+    r = run_task(task(maximum_attempts=5), deps(FakeProvider(tries)))
+    assert r.termination_reason == TerminationReason.STAGNATION and r.attempt_count == 3
+
+
+def test_a_repair_sees_the_acceptance_tests_again():
+    t, p = task(), FakeProvider([BAD, GOOD])
+    run_task(t, deps(p))
+    assert t.test_strategy in p.calls[1][1]
+
+
 def test_policy_violation_blocks_without_sandbox_call():
     sb = ScriptedSandbox(SB_RULES)
     r = run_task(task(), deps(FakeProvider(["```python\nimport os\n```"]), sb))
     assert r.final_status == TaskStatus.BLOCKED_BY_POLICY and sb.created == []
+
+
+def test_a_prohibited_import_can_be_repaired():
+    class Recording(FakeProvider):
+        prompts = []
+
+        def repair_code(self, prompt, *, timeout):
+            self.prompts.append(prompt)
+            return super().repair_code(prompt, timeout=timeout)
+
+    sb = ScriptedSandbox(SB_RULES)
+    provider = Recording([GOOD.replace("def add", "import sys\ndef add"), GOOD])
+    r = run_task(task(), deps(provider, sb))
+    assert r.final_status == TaskStatus.SUCCESS and r.attempt_count == 2
+    assert len(sb.created) == 1  # the prohibited version never ran
+    assert "import 'sys' is prohibited" in provider.prompts[0]
+
+
+def test_an_interrupted_test_run_is_not_a_success():
+    cut = RawExecution(2, ok_run().stdout, "", 0.1)
+    r = run_task(task(maximum_attempts=1), deps(FakeProvider([GOOD]), ScriptedSandbox({"": cut})))
+    assert r.final_status == TaskStatus.FAILED_VERIFICATION
 
 
 def test_model_claiming_success_is_ignored():

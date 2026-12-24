@@ -1,6 +1,7 @@
 """Benchmark metrics with explicit denominators. Missing data yields None ("Not yet measured")."""
 from __future__ import annotations
 
+import random
 import statistics
 from dataclasses import dataclass, field
 
@@ -18,6 +19,12 @@ class RunResult:
     duration: float
     cost_usd: float | None  # None when no cost was reported/estimated
     termination_reason: str = ""
+    hidden_passed: bool | None = None  # tests the model never saw; None when not measured
+
+    @property
+    def correct(self) -> bool:
+        """Accepted by the acceptance tests AND by the hidden ones."""
+        return self.status == "SUCCESS" and self.hidden_passed is True
 
 
 @dataclass
@@ -39,6 +46,9 @@ class Summary:
     sandbox_failure_rate: float | None
     budget_exhaustion_rate: float | None
     failure_breakdown: dict[str, int] = field(default_factory=dict)
+    correct_rate: float | None = None  # accepted and right on the hidden tests
+    wrongly_accepted: int | None = None  # accepted but wrong on the hidden tests
+    model_calls: int = 0
 
 
 def _p95(xs: list[float]) -> float | None:
@@ -65,6 +75,7 @@ def summarize(config: str, runs: list[RunResult]) -> Summary:
     known = [r for r in runs if r.cost_usd is not None]
     succ_known = [r for r in succ if r.cost_usd is not None]
     lat = [r.duration for r in runs]
+    hidden = all(r.hidden_passed is not None for r in succ)  # a refused run is known not to be correct
     breakdown: dict[str, int] = {}
     for r in runs:
         if r.status != "SUCCESS":
@@ -86,4 +97,39 @@ def summarize(config: str, runs: list[RunResult]) -> Summary:
         sandbox_failure_rate=_rate(sum(r.status == "SANDBOX_ERROR" for r in runs), n),
         budget_exhaustion_rate=_rate(sum(r.status == "BUDGET_EXHAUSTED" for r in runs), n),
         failure_breakdown=breakdown,
+        correct_rate=_rate(sum(r.correct for r in runs), n) if hidden else None,
+        wrongly_accepted=sum(r.hidden_passed is False for r in succ) if hidden else None,
+        model_calls=sum(r.attempts for r in runs),
     )
+
+
+@dataclass
+class Comparison:
+    """Same task, same repeat, same first answer of the model: only the method differs."""
+    base: str
+    other: str
+    pairs: int
+    gained: int  # right with `other` only
+    lost: int  # right with `base` only
+    difference: float
+    low: float
+    high: float  # 95 % interval, resampling whole tasks
+
+
+def compare(runs: list[RunResult], base: str, other: str, draws: int = 10_000) -> Comparison:
+    right = {(r.config, r.task_id, r.repeat): r.correct for r in runs}
+    by_task: dict[str, list[int]] = {}
+    for (config, task, repeat), ok in right.items():
+        if config == base and (other, task, repeat) in right:
+            by_task.setdefault(task, []).append(right[other, task, repeat] - ok)
+    every = [d for ds in by_task.values() for d in ds]
+    if not every:
+        raise ValueError(f"no pair of runs between {base} and {other}")
+    rng, tasks = random.Random(0), list(by_task.values())
+    means = []
+    for _ in range(draws):
+        drawn = [d for ds in rng.choices(tasks, k=len(tasks)) for d in ds]
+        means.append(sum(drawn) / len(drawn))
+    means.sort()
+    return Comparison(base, other, len(every), every.count(1), every.count(-1), sum(every) / len(every),
+                      means[int(0.025 * draws)], means[int(0.975 * draws)])

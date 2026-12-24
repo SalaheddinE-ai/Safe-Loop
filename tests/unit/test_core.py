@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from safeloop.core.budgets import Budget
 from safeloop.core.deadlines import Deadline
-from safeloop.core.fingerprints import sha256_hex, structural_fingerprint
+from safeloop.core.fingerprints import code_fingerprint, sha256_hex
 from safeloop.core.policies import evaluate_stop
 from safeloop.domain.enums import CostSource, FailureCategory, TaskStatus, TerminationReason
 from safeloop.domain.models import TaskSpec, VerificationResult
@@ -46,11 +46,11 @@ def test_deadline_with_fake_clock():
 
 def test_fingerprints():
     assert sha256_hex("a") == sha256_hex("a") != sha256_hex("b")
-    a = structural_fingerprint("def f(x):\n    return x + 1\n")
-    b = structural_fingerprint("def g(y):\n    return y + 2\n")
-    c = structural_fingerprint("def f(x):\n    return x * x\n")
-    assert a == b and a != c
-    assert structural_fingerprint("def (") is None
+    a = code_fingerprint("def f(x):\n    return x + 1\n")
+    assert a == code_fingerprint("def f(x):  # same code\n\n    return (x + 1)\n")
+    assert a != code_fingerprint("def f(x):\n    return x + 2\n")
+    assert a != code_fingerprint("def g(x):\n    return x + 1\n")
+    assert code_fingerprint("def (") is None
 
 
 def _ver(**kw):
@@ -73,8 +73,12 @@ def test_stop_success_requires_evidence():
     assert _stop(zero).status != TaskStatus.SUCCESS
 
 
-def test_stop_policy_violation_is_immediate_and_not_repairable():
-    d = _stop(_ver(failure_category=FailureCategory.POLICY_VIOLATION))
+def test_policy_violation_may_be_repaired_but_never_succeeds():
+    bad = _ver(syntax_valid=True, tests_passed=5, failure_category=FailureCategory.POLICY_VIOLATION)
+    assert not _stop(bad).stop
+    assert _stop(bad, stagnated=True).status == TaskStatus.BLOCKED_BY_POLICY
+    b = Budget(1, 1.0); b.record_attempt()
+    d = _stop(bad, budget=b)
     assert d.status == TaskStatus.BLOCKED_BY_POLICY and d.reason == TerminationReason.POLICY_VIOLATION
 
 
@@ -98,4 +102,10 @@ def test_stop_budget_deadline_attempts_stagnation_cancel():
 def test_every_failure_category_has_defined_repairability():
     assert FailureCategory.TEST_FAILURE.repairable
     assert not FailureCategory.INFRASTRUCTURE.repairable
-    assert not FailureCategory.POLICY_VIOLATION.repairable
+    assert FailureCategory.POLICY_VIOLATION.repairable
+
+
+def test_model_timeout_can_be_set(monkeypatch):
+    from safeloop.core.config import Settings
+    monkeypatch.setenv("SAFELOOP_MODEL_TIMEOUT_SECONDS", "42")
+    assert Settings.from_env().model_call_timeout_seconds == 42

@@ -5,10 +5,11 @@ import hmac
 import json
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import ValidationError
 
@@ -21,6 +22,14 @@ from .ratelimit import RateLimiter
 from .schemas import CreateTaskRequest, Page, TaskCreated
 
 API_VERSION = "v1"
+WEB = Path(__file__).parents[1] / "ui" / "web"
+UI_FILES = {"index.html": "text/html", "app.css": "text/css", "app.js": "text/javascript",
+            "circuit.js": "text/javascript", "compare.js": "text/javascript", "text.js": "text/javascript"}
+# The page shows code written by a model: nothing but our own files may run in it.
+UI_HEADERS = {
+    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                                "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+    "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}
 
 
 def _err(status: int, code: str, message: str, details=None) -> JSONResponse:
@@ -139,10 +148,10 @@ def create_app(manager: TaskManager | None = None, *, api_token: str | None = No
 
     @app.get(f"{p}/tasks/{{task_id}}", dependencies=[Depends(require_auth), Depends(rate_limit)])
     def get_task(task_id: str, mgr: TaskManager = Depends(get_manager)):
-        t = mgr.repo.get_task(task_id)
-        if t is None:
+        t, spec = mgr.repo.get_task(task_id), mgr.repo.get_spec(task_id)
+        if t is None or spec is None:
             raise TaskNotFound(task_id)
-        return t
+        return {**t, "spec": spec.model_dump(mode="json", exclude={"task_id", "created_at", "status"})}
 
     @app.post(f"{p}/tasks/{{task_id}}/cancel", status_code=202, dependencies=[Depends(require_auth), Depends(rate_limit)])
     def cancel(task_id: str, mgr: TaskManager = Depends(get_manager)):
@@ -188,6 +197,13 @@ def create_app(manager: TaskManager | None = None, *, api_token: str | None = No
     @app.get("/metrics")
     def metrics():
         return Response(generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/ui/{name}", include_in_schema=False)
+    def ui(name: str = "index.html"):
+        if name not in UI_FILES:
+            raise HTTPException(status_code=404, detail="no such page")
+        return FileResponse(WEB / name, media_type=UI_FILES[name], headers=UI_HEADERS)
 
     return app
 

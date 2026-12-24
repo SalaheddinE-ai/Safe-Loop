@@ -49,6 +49,7 @@ class FailureCategory(StrEnum):
 _REPAIRABLE = {
     FailureCategory.MALFORMED_OUTPUT,
     FailureCategory.SYNTAX_ERROR,
+    FailureCategory.POLICY_VIOLATION,  # the code did not run: the model may propose a version without it
     FailureCategory.TEST_FAILURE,
     FailureCategory.TEST_TIMEOUT,
     FailureCategory.RESOURCE_LIMIT,

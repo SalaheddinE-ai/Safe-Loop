@@ -39,6 +39,11 @@ def execute_and_verify(
         return base
     base.test_details = details
     base.tests_passed, base.tests_failed = passed, failed
+    if raw.exit_code != 0 and not failed:
+        # pytest was interrupted or did not finish: a partial report is not evidence
+        base.failure_category = FailureCategory.TEST_FAILURE
+        base.sanitized_diagnostics = f"the test run did not complete (exit code {raw.exit_code})"
+        return base
     if failed or passed == 0:
         base.failure_category = FailureCategory.TEST_FAILURE
         lines = [f"{d.node_id}: {d.message}" for d in details if d.outcome in ("failed", "error")]

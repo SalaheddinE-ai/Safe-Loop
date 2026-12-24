@@ -18,7 +18,7 @@ from ..agents.providers.base import CodeProvider
 from ..core.budgets import Budget
 from ..core.config import Settings
 from ..core.deadlines import Deadline
-from ..core.fingerprints import structural_fingerprint
+from ..core.fingerprints import code_fingerprint
 from ..core.policies import evaluate_stop
 from ..domain.enums import CostSource, TaskStatus, TerminationReason
 from ..domain.exceptions import ProviderError
@@ -43,6 +43,7 @@ class Deps:
     sandbox: Sandbox
     settings: Settings = field(default_factory=Settings)
     static_policy: StaticPolicy = field(default_factory=StaticPolicy)
+    feedback: bool = True  # False: ask again from scratch, only used to measure what feedback brings
     is_cancelled: Callable[[], bool] = lambda: False
     on_attempt: Callable[[TaskSpec, AttemptRecord, CodeArtifact | None, VerificationResult | None], None] = (
         lambda *a: None
@@ -83,14 +84,15 @@ def build_graph(deps: Deps):
         t, budget, deadline = state["task"], state["budget"], state["deadline"]
         prev = state.get("artifact")
         ver = state.get("verification")
-        if prev is None:
+        if prev is None or not deps.feedback:
             kind = "generate"
             prompt = pt.generation_prompt(t.user_request, t.requirements, t.constraints, t.test_strategy)
         else:
             kind = "repair"
             failed = [d.node_id for d in (ver.test_details if ver else []) if d.outcome != "passed"]
             diag = (ver.sanitized_diagnostics if ver else "") or state.get("pending_error", "")
-            prompt = pt.repair_prompt(t.user_request, prev.source_code, failed, diag, budget.attempts_remaining)
+            prompt = pt.repair_prompt(t.user_request, prev.source_code, failed, diag, budget.attempts_remaining,
+                                      t.test_strategy)
         # Hard checks BEFORE any model call.
         if state["task"].status == TaskStatus.CANCELLED or deps.is_cancelled():
             return _finish(TaskStatus.CANCELLED, TerminationReason.USER_CANCELLED, "cancel")
@@ -149,12 +151,11 @@ def build_graph(deps: Deps):
         art = state.get("artifact")
         arts = state["artifacts"]
         stagnated = False
-        if art is not None and len(arts) > 1 and ver is not None and ver.artifact_id == art.artifact_id:
+        if deps.feedback and art is not None and len(arts) > 1 and ver is not None and ver.artifact_id == art.artifact_id:
             earlier = arts[:-1]
-            stagnated = any(a.content_hash == art.content_hash for a in earlier) or (
-                structural_fingerprint(art.source_code) is not None
-                and structural_fingerprint(art.source_code) == structural_fingerprint(earlier[-1].source_code)
-            )
+            same = code_fingerprint(art.source_code)
+            stagnated = any(a.content_hash == art.content_hash or (
+                same is not None and same == code_fingerprint(a.source_code)) for a in earlier)
         decision = evaluate_stop(
             verification=ver, budget=budget, deadline=state["deadline"], stagnated=stagnated,
             cancelled=deps.is_cancelled(),

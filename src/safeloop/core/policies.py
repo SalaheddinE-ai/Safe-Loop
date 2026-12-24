@@ -33,10 +33,6 @@ def evaluate_stop(
     if cancelled:
         return StopDecision(True, TaskStatus.CANCELLED, TerminationReason.USER_CANCELLED, "cancel")
     if verification is not None:
-        if verification.failure_category == FailureCategory.POLICY_VIOLATION:
-            return StopDecision(
-                True, TaskStatus.BLOCKED_BY_POLICY, TerminationReason.POLICY_VIOLATION, "code_policy"
-            )
         if verification.failure_category == FailureCategory.INFRASTRUCTURE:
             return StopDecision(
                 True, TaskStatus.SANDBOX_ERROR, TerminationReason.SANDBOX_UNAVAILABLE, "sandbox"
@@ -52,6 +48,12 @@ def evaluate_stop(
     if verification is not None and not verification.failure_category.repairable:
         return StopDecision(
             True, TaskStatus.FAILED_VERIFICATION, TerminationReason.NON_REPAIRABLE_FAILURE, "repairable"
+        )
+    # Prohibited code never runs. If the last word of the model is prohibited code, say so.
+    blocked = verification is not None and verification.failure_category == FailureCategory.POLICY_VIOLATION
+    if blocked and (stagnated or not budget.can_attempt()):
+        return StopDecision(
+            True, TaskStatus.BLOCKED_BY_POLICY, TerminationReason.POLICY_VIOLATION, "code_policy"
         )
     if not budget.can_attempt():
         return StopDecision(
