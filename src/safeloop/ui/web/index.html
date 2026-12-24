@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Safe-Loop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f6c500'/%3E%3Cpath d='M3 20h7M22 20h7M10 20l11-9' stroke='%23172023' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/ui/app.css">
+<script type="module" src="/ui/app.js"></script>
+</head>
+<body>
+<header>
+  <h1 class="brand">Safe-Loop</h1>
+  <select id="filter"></select>
+  <nav id="rail" class="rail"></nav>
+  <button id="new" class="act"></button>
+  <button id="lang" class="link"></button>
+</header>
+<p id="alarm" class="alarm" role="alert" hidden></p>
+<main id="main"></main>
+<p id="live" class="sr" role="status"></p>
+<dialog id="ask"></dialog>
+<noscript>Safe-Loop needs JavaScript. The API and the command line work without it.</noscript>
+</body>
+</html>

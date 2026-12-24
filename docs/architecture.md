@@ -58,5 +58,6 @@ checks + ≥1 passing test + 0 failures; a model's claim of success is never evi
 | LangGraph | explicit bounded graph | any state machine |
 | SQLAlchemy + SQLite | simple persistence, PostgreSQL later | change `SAFELOOP_DB_URL` (+ migrations) |
 | Docker SDK | process/FS/network isolation | any `Sandbox` impl (VM, gVisor) |
-| FastAPI / Streamlit / Typer | API / ops UI / CLI over one service layer | any |
+| FastAPI / Typer | API / CLI over one service layer | any |
+| Plain HTML, CSS and JavaScript modules | the page, served by the API; no build step, no dependency | any client of the API |
 | Prometheus/Grafana/Loki | metrics / dashboards / logs | any OTLP-compatible stack |

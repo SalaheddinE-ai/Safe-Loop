@@ -103,3 +103,9 @@ def test_every_failure_category_has_defined_repairability():
     assert FailureCategory.TEST_FAILURE.repairable
     assert not FailureCategory.INFRASTRUCTURE.repairable
     assert FailureCategory.POLICY_VIOLATION.repairable
+
+
+def test_model_timeout_can_be_set(monkeypatch):
+    from safeloop.core.config import Settings
+    monkeypatch.setenv("SAFELOOP_MODEL_TIMEOUT_SECONDS", "42")
+    assert Settings.from_env().model_call_timeout_seconds == 42

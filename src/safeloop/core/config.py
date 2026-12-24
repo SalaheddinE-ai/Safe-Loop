@@ -21,7 +21,7 @@ class Settings:
     max_artifact_bytes: int = 64 * 1024
     max_log_bytes: int = 64 * 1024
     max_concurrent_tasks: int = 4
-    model_call_timeout_seconds: float = 60.0
+    model_call_timeout_seconds: float = 300.0  # also bounded by the time left to the task
     provider_max_retries: int = 2
     provider_backoff_seconds: float = 0.5
     # Pricing is configurable and timestamped; never assumed.
@@ -38,6 +38,7 @@ class Settings:
             db_url=os.environ.get("SAFELOOP_DB_URL", "sqlite:///safeloop.db"),
             retention_days=int(os.environ.get("SAFELOOP_RETENTION_DAYS", "30")),
             rate_limit_per_minute=int(os.environ.get("SAFELOOP_RATE_LIMIT_PER_MIN", "60")),
+            model_call_timeout_seconds=float(os.environ.get("SAFELOOP_MODEL_TIMEOUT_SECONDS", "300")),
             max_concurrent_tasks=int(os.environ.get("SAFELOOP_MAX_CONCURRENT_TASKS", "4")),
             sandbox=SandboxLimits(image=os.environ.get("SAFELOOP_SANDBOX_IMAGE", "safeloop-sandbox:2")),
         )

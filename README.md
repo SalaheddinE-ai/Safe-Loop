@@ -63,8 +63,8 @@ need to be confirmed on your machine; the last column says how.
 
 | Area | Status | Verify it yourself |
 |---|---|---|
-| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **87 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
-| Streamlit UI (9 pages) | Implemented. Smoke-tested with Streamlit `AppTest` against a live in-process API | `pytest tests/e2e -q` |
+| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **100 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
+| Web page | Implemented. Tested in a real browser against a live API; the model and the sandbox are test doubles there | `pytest tests/e2e -q` |
 | Fail-closed behavior | Verified by booting the real server without Docker: tasks end `SANDBOX_ERROR`, metrics emitted | `safeloop doctor` |
 | **Docker sandbox and judge** | Verified on Docker Desktop: **22 tests pass** in real containers (isolation, 10 cheating solutions refused, honest solutions accepted) | `./scripts/setup_and_run.sh docker` |
 | Compose stack, Prometheus, Grafana, Loki, Promtail | Configs written; syntax and metric references tested. **Not started, alerts never fired** | `./scripts/setup_and_run.sh up` |
@@ -83,7 +83,7 @@ not isolation.
 
 ```mermaid
 flowchart LR
-  UI["Streamlit UI"] --> API["FastAPI"]
+  UI["Web page"] --> API["FastAPI"]
   CLI["Typer CLI"] --> SVC
   API --> SVC["TaskManager (bounded workers)"]
   SVC --> WF["LangGraph workflow"]
@@ -98,7 +98,7 @@ flowchart LR
 
 | Layer | Code | Responsibility |
 |---|---|---|
-| Interfaces | `ui/`, `cli/`, `api/` | Streamlit UI, CLI, FastAPI (auth, rate limit, SSE, `/metrics`) |
+| Interfaces | `ui/`, `cli/`, `api/` | Web page, CLI, FastAPI (auth, rate limit, SSE, `/metrics`) |
 | Service | `application/task_manager.py` | Bounded worker pool, 429 when full, cancellation, persistence, metrics |
 | Workflow | `workflow/graph.py` | Generate, validate, execute, evaluate, repair or finalize |
 | Policies | `core/policies.py`, `budgets.py`, `deadlines.py` | Hard limits first; success only from test evidence |
@@ -108,7 +108,7 @@ flowchart LR
 | Persistence | `persistence/` | Tasks, attempts, usage, events, retention purge |
 | Observability | `observability/`, `monitoring/` | Metrics, JSON logs, optional tracing, dashboards, alerts |
 
-Design rules: the engine imports neither FastAPI nor Streamlit; providers and sandboxes are replaceable interfaces;
+Design rules: the engine does not import FastAPI; providers and sandboxes are replaceable interfaces;
 observability wraps them as decorators and never influences outcomes; no model output can override a deterministic policy.
 
 ```mermaid
@@ -137,7 +137,7 @@ Terminal states: `SUCCESS`, `FAILED_VERIFICATION`, `BUDGET_EXHAUSTED`, `DEADLINE
 | OS | Linux, macOS, or Windows through **WSL2**. The helper scripts are Bash |
 
 > **WSL users:** keep the project **and** its `.venv` on the Linux filesystem (for example `~/safeloop`), not under
-> `/mnt/c/...`. Heavy imports such as pandas and Streamlit are many times slower through the Windows mount.
+> `/mnt/c/...`. Imports are many times slower through the Windows mount.
 
 ## Installation
 
@@ -146,15 +146,15 @@ git clone <your-repo-url> safeloop && cd safeloop      # or: unzip safeloop.zip 
 python3 -m venv .venv
 source .venv/bin/activate                               # PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev,docker,ui,otel]"
+pip install -e ".[dev,docker,otel]"
+playwright install chromium                              # only for the browser tests
 ```
 
 | Extra | Installs |
 |---|---|
 | (core) | pydantic, langgraph, fastapi, uvicorn, sqlalchemy, prometheus-client, typer, httpx |
-| `dev` | pytest, pytest-cov, ruff, mypy, httpx |
+| `dev` | pytest, pytest-cov, ruff, mypy, httpx, playwright |
 | `docker` | Docker SDK for Python |
-| `ui` | Streamlit, Plotly |
 | `otel` | OpenTelemetry SDK and OTLP exporter |
 | `llm` | LiteLLM (only for hosted models) |
 
@@ -181,7 +181,7 @@ Endpoints (all bound to `127.0.0.1`):
 
 | Service | URL |
 |---|---|
-| Streamlit UI | <http://127.0.0.1:8501> |
+| Web page | <http://127.0.0.1:8000> |
 | API docs (OpenAPI) | <http://127.0.0.1:8000/docs> |
 | Prometheus | <http://127.0.0.1:9090> |
 | Grafana | <http://127.0.0.1:3000> (user `admin`, password in `.env`) |
@@ -193,9 +193,7 @@ Stop the stack with `docker compose down` (add `-v` to delete volumes).
 ```bash
 source .venv/bin/activate
 export SAFELOOP_API_TOKEN=dev
-safeloop serve                                              # API on 127.0.0.1:8000
-# second terminal:
-SAFELOOP_API_TOKEN=dev streamlit run src/safeloop/ui/app.py
+safeloop serve                                              # page and API on http://127.0.0.1:8000
 ```
 
 A built sandbox image is still required: `docker build -f Dockerfile.sandbox -t safeloop-sandbox:2 .`
@@ -241,7 +239,7 @@ curl -N localhost:8000/api/v1/tasks/<id>/events -H "Authorization: Bearer $SAFEL
 | `GET /api/v1/health` | Database, sandbox and worker status (503 when degraded) |
 | `POST /api/v1/tasks` | Submit a task (202) |
 | `GET /api/v1/tasks` | List with filters (`status`, `model`, `termination_reason`, `since`) and pagination |
-| `GET /api/v1/tasks/{id}` | Task status |
+| `GET /api/v1/tasks/{id}` | Task status, request, tests and limits |
 | `POST /api/v1/tasks/{id}/cancel` | Request cancellation |
 | `GET /api/v1/tasks/{id}/attempts` | Attempts and verification evidence (`?include_code=true` adds source) |
 | `GET /api/v1/tasks/{id}/report` | Final report (409 until finished) |
@@ -263,11 +261,22 @@ safeloop report <task_id>
 safeloop benchmark --provider ollama --repeats 3     # refuses to run without a real sandbox
 ```
 
-### Streamlit UI
+### Web page
 
-Nine pages: Control Center, Create Task, Task Explorer, Workflow & Attempts, Code & Verification, Model & Cost
-Analytics, Reliability & Guardrails, Security & Sandbox, System Health. The UI shows only real data; when the API is down
-it says so.
+Open <http://127.0.0.1:8000>. It asks for `SAFELOOP_API_TOKEN` when the server has one. English and French.
+
+In industry, a safety loop is a circuit of contacts in series: one open contact cuts everything. The page shows a task
+that way.
+
+- **The circuit.** Syntax, allowed code, execution and each acceptance test are contacts. The current stops at the first
+  open one; the lamp lights only when all are closed. Select a contact to see what the test got and expected.
+- **The rotary switch** goes from one attempt to the next: the contacts move and the changed lines are marked. A copied
+  answer is said as such. Running tasks are followed live, with a stop button.
+- **The light table** lays up to three attempts on top of each other, each in its own ink: kept code prints black,
+  changes keep their colour.
+- **Wire a task.** Each test you write adds a contact to the circuit before you power it on.
+
+The page lists tasks by outcome with their counts. Model latency and cost trends are in Grafana.
 
 ## Configuration
 
@@ -283,13 +292,12 @@ Set values in `.env` (copy from `.env.example`; never commit it).
 | `SAFELOOP_OLLAMA_URL` / `SAFELOOP_OLLAMA_MODEL` | `http://localhost:11434` / `qwen2.5-coder:7b` | Ollama endpoint and model |
 | `SAFELOOP_LITELLM_MODEL` | unset | Enables the LiteLLM provider (needs `.[llm]` and the provider's API key) |
 | `SAFELOOP_SANDBOX_IMAGE` | `safeloop-sandbox:2` | Sandbox image |
+| `SAFELOOP_MODEL_TIMEOUT_SECONDS` | `300` | Longest wait for one model answer; never more than the time left to the task |
 | `SAFELOOP_MAX_CONCURRENT_TASKS` | `4` | Worker pool size |
 | `SAFELOOP_RATE_LIMIT_PER_MIN` | `60` | Per-client limit; `0` disables |
 | `SAFELOOP_RETENTION_DAYS` | `30` | Purge tasks older than N days; `0` disables |
 | `SAFELOOP_OTLP_ENDPOINT` | unset | Enables OpenTelemetry export |
 | `SAFELOOP_ALLOW_DEV_SCRIPTED` | `0` | Test-only: accept scripted provider responses. Keep `0` |
-| `SAFELOOP_API_URL`, `SAFELOOP_PROMETHEUS_URL` | localhost defaults | Used by the UI |
-| `SAFELOOP_UI_TEST_TIMEOUT` | `90` | Seconds allowed per Streamlit UI test run |
 
 ## Testing
 
@@ -305,7 +313,7 @@ ruff check src tests scripts sandbox_image && mypy src   # lint and types
 | `tests/unit` | Domain models, budgets, deadlines, stop policies, fingerprints, parsing, providers, logging, monitoring configs |
 | `tests/integration` | Workflow with the fake provider, persistence, API, auth, rate limiting, tracing |
 | `tests/security` | Sandbox policy, fail-closed behavior, requested container flags; `-m docker` for real isolation |
-| `tests/e2e` | Streamlit UI against a live in-process API |
+| `tests/e2e` | The page in a real browser against a live in-process API (skipped without a browser, required in CI) |
 | `tests/benchmarks` | Dataset validity and metric arithmetic |
 
 Docker-marked tests skip with a stated reason when no daemon or image is available. Mocked tests are not presented as
@@ -387,7 +395,6 @@ Full threat model and control matrix: [`SECURITY.md`](SECURITY.md).
 | Provider errors or timeouts | Check `ollama list` and `SAFELOOP_OLLAMA_URL`; from a container use `host.docker.internal` (see [Using Ollama](#using-ollama)) |
 | `401 Unauthorized` | Send `Authorization: Bearer $SAFELOOP_API_TOKEN` |
 | `429 Too Many Requests` | Rate limit or full queue; honor `Retry-After` or raise `SAFELOOP_RATE_LIMIT_PER_MIN` |
-| UI test times out (`AppTest script run timed out`) | Project or `.venv` on `/mnt/c` under WSL. Move both to `~/` and recreate the venv; or set `SAFELOOP_UI_TEST_TIMEOUT=120` |
 | Very slow generations | 7B model on CPU. Use a smaller model, a GPU, or a hosted model through LiteLLM |
 
 ## Project layout
@@ -405,7 +412,7 @@ safeloop/
 │   ├── persistence/    SQLAlchemy models, repository
 │   ├── api/            FastAPI app, schemas, rate limiter
 │   ├── cli/            Typer CLI
-│   ├── ui/             Streamlit app (9 pages)
+│   ├── ui/web/         the page: plain HTML, CSS and JavaScript
 │   ├── observability/  metrics, logging, tracing
 │   └── benchmarks/     dataset, baselines, runner, metrics
 ├── sandbox_image/      in-container judge, candidate process and the channel between them

@@ -23,13 +23,16 @@ safeloop = "safeloop.cli.main:app"
 
 [project.optional-dependencies]
 docker = ["docker>=7.0"]
-ui = ["streamlit>=1.35", "plotly>=5.20"]
 llm = ["litellm"]
 otel = ["opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp-proto-http>=1.25"]
-dev = ["pytest>=8", "pytest-cov", "httpx", "ruff", "mypy"]
+dev = ["pytest>=8", "pytest-cov", "httpx", "ruff", "mypy", "playwright>=1.45"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"safeloop.ui" = ["web/*"]
+"safeloop.benchmarks" = ["datasets/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

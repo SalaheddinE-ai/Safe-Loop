@@ -15,7 +15,7 @@ do_test() {
   # shellcheck disable=SC1091
   source .venv/bin/activate
   pip install -q --upgrade pip
-  pip install -q -e ".[dev,docker,ui,otel]"
+  pip install -q -e ".[dev,docker,otel]"
   say "Lint, types, tests"
   ruff check src tests scripts sandbox_image
   mypy src
@@ -57,7 +57,7 @@ do_up() {
   cat <<MSG
 
 Stack is up (all ports bound to 127.0.0.1):
-  UI          http://127.0.0.1:8501
+  UI          http://127.0.0.1:8000
   API docs    http://127.0.0.1:8000/docs
   Prometheus  http://127.0.0.1:9090
   Grafana     http://127.0.0.1:3000   (user: admin, password in .env)

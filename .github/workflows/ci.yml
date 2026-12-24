@@ -8,7 +8,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "${{ matrix.python }}"}
-      - run: pip install -e ".[dev,docker,ui]"
+      - run: pip install -e ".[dev,docker]"
+      - run: playwright install --with-deps chromium   # the page is tested in a real browser
       - run: ruff check src tests scripts sandbox_image
       - run: mypy src
       - run: pytest --cov=safeloop -q   # no paid APIs; docker-marked tests skip without an image

@@ -1,5 +1,5 @@
 .PHONY: all-in-one smoke install test lint type cov sandbox-image test-docker dashboards check-monitoring up down
-install:        ; pip install -e ".[dev,docker,ui]"
+install:        ; pip install -e ".[dev,docker]"
 test:           ; pytest -q
 lint:           ; ruff check src tests scripts sandbox_image
 type:           ; mypy src
