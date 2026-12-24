@@ -63,14 +63,14 @@ need to be confirmed on your machine; the last column says how.
 
 | Area | Status | Verify it yourself |
 |---|---|---|
-| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **79 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
+| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **84 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
 | Streamlit UI (9 pages) | Implemented. Smoke-tested with Streamlit `AppTest` against a live in-process API | `pytest tests/e2e -q` |
 | Fail-closed behavior | Verified by booting the real server without Docker: tasks end `SANDBOX_ERROR`, metrics emitted | `safeloop doctor` |
-| **Docker sandbox and judge** | Verified on Docker Desktop: **21 tests pass** in real containers (isolation, 10 cheating solutions refused, honest solutions accepted) | `./scripts/setup_and_run.sh docker` |
+| **Docker sandbox and judge** | Verified on Docker Desktop: **22 tests pass** in real containers (isolation, 10 cheating solutions refused, honest solutions accepted) | `./scripts/setup_and_run.sh docker` |
 | Compose stack, Prometheus, Grafana, Loki, Promtail | Configs written; syntax and metric references tested. **Not started, alerts never fired** | `./scripts/setup_and_run.sh up` |
 | Rate limiting, retention purge, OpenTelemetry tracing | Implemented and tested (tracing against an in-memory exporter only) | `pytest -q` |
 | Ollama and LiteLLM providers | Ollama used with a real local model (`qwen2.5:3b`). LiteLLM tested against mocked HTTP only | `./scripts/smoke_stack.sh` |
-| Benchmark | Harness tested with scripted doubles. **Model results: not yet measured** | `safeloop benchmark` |
+| Benchmark | Measured with one small local model. **No gain shown**: 1 correct answer in 30 with Safe-Loop, 0 in 30 without | [`docs/results/2026-12-24-qwen2.5-3b`](docs/results/2026-12-24-qwen2.5-3b.md) |
 
 Known limits of the judge: the tests may call the solution with plain data, functions and iterators, not with other
 objects of their own; an object of the solution is always different from plain data; patching a module such as `time` in
@@ -172,7 +172,7 @@ Or step by step:
 
 ```bash
 ./scripts/setup_and_run.sh test      # venv, ruff, mypy, tests (no Docker needed)
-./scripts/setup_and_run.sh docker    # build sandbox image, run the 21 real container tests
+./scripts/setup_and_run.sh docker    # build sandbox image, run the 22 real container tests
 ./scripts/setup_and_run.sh up        # create .env with random secrets, start the Compose stack
 ./scripts/smoke_stack.sh             # submit a real task through the API and print the report
 ```
@@ -330,21 +330,28 @@ See [`docs/observability.md`](docs/observability.md).
 ## Benchmarking
 
 A fixed v1.0.0 suite of 8 small Python tasks (basic, edge cases, interface, bug repair), validated against
-repository-owned reference solutions. Three configurations share the same sandbox, tests, provider and limits:
+repository-owned reference solutions, and a harder v2.0.0 suite of 12 tasks that also has hidden tests, which the model
+never sees. The configurations share the same sandbox, tests, provider and limits:
 
 | Config | Description |
 |---|---|
 | A | Direct generation, no static gate, no repair |
 | B | Generate plus deterministic verification, no repair |
 | C | Safe-Loop: verification, bounded repair, guardrails |
+| R | As many attempts as C, but the model is not shown why it failed |
 
 ```bash
 safeloop benchmark --provider ollama --repeats 3
+safeloop benchmark --provider ollama --repeats 3 --suite v2 --configs ARC --temperature 0.7
 ```
 
 Reports are written to `src/safeloop/benchmarks/reports/`. Metrics: pass@1, final success, regression rate, repair
 attempts, cost, latency (median and p95), and separate provider, sandbox and budget failure rates, each with its
-denominator. **No results are committed: not yet measured.** A small benchmark does not establish general performance.
+denominator. A small benchmark does not establish general performance.
+
+**Result so far:** with `qwen2.5:3b` on suite v2, Safe-Loop gave 1 correct answer in 30, blind retries 0 and direct
+generation 0. This does not show a gain: the tasks are too hard for that model. Details and limits:
+[`docs/results/2026-12-24-qwen2.5-3b.md`](docs/results/2026-12-24-qwen2.5-3b.md).
 Method: [`docs/benchmark-methodology.md`](docs/benchmark-methodology.md).
 
 ## Security
@@ -411,7 +418,7 @@ default order; single agent by design (no multi-agent design without measured be
 
 Planned:
 
-1. Verify the sandbox and Compose stack on real hosts and publish measured benchmark results.
+1. Verify the Compose stack on a real host, and repeat the benchmark with a stronger model.
 2. Alembic migrations and PostgreSQL support.
 3. Per-user authorization, TLS via reverse proxy, distributed rate limiting.
 4. Stronger isolation backends (gVisor, Kata or Firecracker) behind the existing `Sandbox` interface.

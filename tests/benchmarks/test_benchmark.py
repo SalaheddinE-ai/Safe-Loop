@@ -97,3 +97,10 @@ def test_methods_share_the_first_answer_and_blind_retries_see_no_failure():
     assert prompts[0] == prompts[1] == prompts[2] and "Failed tests" in prompts[3]
     assert len({seed for _, seed in model.asked[:3]}) == 3
     assert not any("hidden" in p or load_tasks("v2")[1][0]["hidden_tests"][60:120] in p for p in prompts)
+
+
+def test_a_method_that_never_succeeds_is_measured_as_never_correct():
+    refused = RunResult("t", "A", 0, "FAILED_VERIFICATION", 1, False, False, 1, 1.0, None)
+    assert summarize("A", [refused]).correct_rate == 0
+    accepted = RunResult("t", "A", 0, "SUCCESS", 1, True, False, 1, 1.0, None)
+    assert summarize("A", [refused, accepted]).correct_rate is None  # its hidden tests were not run

@@ -75,7 +75,7 @@ def summarize(config: str, runs: list[RunResult]) -> Summary:
     known = [r for r in runs if r.cost_usd is not None]
     succ_known = [r for r in succ if r.cost_usd is not None]
     lat = [r.duration for r in runs]
-    hidden = any(r.hidden_passed is not None for r in runs)
+    hidden = all(r.hidden_passed is not None for r in succ)  # a refused run is known not to be correct
     breakdown: dict[str, int] = {}
     for r in runs:
         if r.status != "SUCCESS":
