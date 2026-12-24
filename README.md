@@ -153,7 +153,7 @@ playwright install chromium                              # only for the browser 
 | Extra | Installs |
 |---|---|
 | (core) | pydantic, langgraph, fastapi, uvicorn, sqlalchemy, prometheus-client, typer, httpx |
-| `dev` | pytest, pytest-cov, ruff, mypy, httpx, playwright |
+| `dev` | pytest, pytest-cov, ruff, mypy, httpx, playwright, OpenTelemetry SDK |
 | `docker` | Docker SDK for Python |
 | `otel` | OpenTelemetry SDK and OTLP exporter |
 | `llm` | LiteLLM (only for hosted models) |
