@@ -63,7 +63,7 @@ need to be confirmed on your machine; the last column says how.
 
 | Area | Status | Verify it yourself |
 |---|---|---|
-| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **84 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
+| Domain, policies, workflow, verification, persistence, API, CLI, metrics, logging | Implemented. **87 tests pass** without Docker. `ruff` and `mypy` clean | `pytest -q` |
 | Streamlit UI (9 pages) | Implemented. Smoke-tested with Streamlit `AppTest` against a live in-process API | `pytest tests/e2e -q` |
 | Fail-closed behavior | Verified by booting the real server without Docker: tasks end `SANDBOX_ERROR`, metrics emitted | `safeloop doctor` |
 | **Docker sandbox and judge** | Verified on Docker Desktop: **22 tests pass** in real containers (isolation, 10 cheating solutions refused, honest solutions accepted) | `./scripts/setup_and_run.sh docker` |

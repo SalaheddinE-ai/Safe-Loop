@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from safeloop.core.budgets import Budget
 from safeloop.core.deadlines import Deadline
-from safeloop.core.fingerprints import sha256_hex, structural_fingerprint
+from safeloop.core.fingerprints import code_fingerprint, sha256_hex
 from safeloop.core.policies import evaluate_stop
 from safeloop.domain.enums import CostSource, FailureCategory, TaskStatus, TerminationReason
 from safeloop.domain.models import TaskSpec, VerificationResult
@@ -46,11 +46,11 @@ def test_deadline_with_fake_clock():
 
 def test_fingerprints():
     assert sha256_hex("a") == sha256_hex("a") != sha256_hex("b")
-    a = structural_fingerprint("def f(x):\n    return x + 1\n")
-    b = structural_fingerprint("def g(y):\n    return y + 2\n")
-    c = structural_fingerprint("def f(x):\n    return x * x\n")
-    assert a == b and a != c
-    assert structural_fingerprint("def (") is None
+    a = code_fingerprint("def f(x):\n    return x + 1\n")
+    assert a == code_fingerprint("def f(x):  # same code\n\n    return (x + 1)\n")
+    assert a != code_fingerprint("def f(x):\n    return x + 2\n")
+    assert a != code_fingerprint("def g(x):\n    return x + 1\n")
+    assert code_fingerprint("def (") is None
 
 
 def _ver(**kw):

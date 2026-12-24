@@ -14,7 +14,7 @@ stateDiagram-v2
   finalize --> [*]
 ```
 Loop bounds: attempt budget, deadline, cost check **before** each model call, repeated-artifact (SHA-256) and
-AST-fingerprint stagnation detection, and a LangGraph recursion limit of `6*attempts+10`.
+stagnation detection (the same code as an earlier attempt, apart from comments and layout), and a LangGraph recursion limit of `6*attempts+10`.
 
 ## Data flow
 ```mermaid

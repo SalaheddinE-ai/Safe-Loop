@@ -51,6 +51,24 @@ def test_identical_repeat_detected_as_stagnation():
     assert r.termination_reason == TerminationReason.STAGNATION and r.attempt_count == 2
 
 
+def test_changing_only_a_constant_is_not_stagnation():
+    tries = [BAD, BAD.replace("a - b", "a - b - 1"), BAD.replace("a - b", "a - b - 2"), GOOD]
+    r = run_task(task(maximum_attempts=4), deps(FakeProvider(tries)))
+    assert r.final_status == TaskStatus.SUCCESS and r.attempt_count == 4
+
+
+def test_going_back_to_an_earlier_version_is_stagnation():
+    tries = [BAD, BAD.replace("a - b", "a - b - 1"), BAD.replace("return", "return  ")]
+    r = run_task(task(maximum_attempts=5), deps(FakeProvider(tries)))
+    assert r.termination_reason == TerminationReason.STAGNATION and r.attempt_count == 3
+
+
+def test_a_repair_sees_the_acceptance_tests_again():
+    t, p = task(), FakeProvider([BAD, GOOD])
+    run_task(t, deps(p))
+    assert t.test_strategy in p.calls[1][1]
+
+
 def test_policy_violation_blocks_without_sandbox_call():
     sb = ScriptedSandbox(SB_RULES)
     r = run_task(task(), deps(FakeProvider(["```python\nimport os\n```"]), sb))
